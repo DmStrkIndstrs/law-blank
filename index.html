@@ -58,6 +58,15 @@ input[type=search],input[type=date],select{width:100%;padding:11px 12px;border-r
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 14px;border-radius:10px;font-size:13.5px;z-index:20;max-width:88%;text-align:center}
 .done{text-align:center;padding:40px 10px}
 .done .big{font-size:44px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--line);padding:4px;border-radius:12px;margin:14px 0 2px}
+.tabs button{border:0;border-radius:9px;padding:10px;font-size:16px;font-weight:700;background:transparent;color:var(--sub)}
+.tabs button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.oxb{border:0;border-radius:14px;padding:16px 0;font-size:30px;font-weight:900;color:#fff}
+.oxb.o{background:#1f5fbf}.oxb.x{background:#c0392b}
+.oxres{border-radius:12px;padding:12px 14px;margin:4px 0 8px;font-size:15.5px;line-height:1.6}
+.oxres.ok{background:rgba(46,139,87,.13);border:1px solid var(--ok)}.oxres.ng{background:rgba(210,69,61,.12);border:1px solid var(--ng)}
+.oxk{color:var(--acc2);font-weight:700;border-bottom:2px solid var(--acc)}
+.oxw{color:var(--ng)}.oxr{color:var(--ok);font-weight:800;margin-left:4px}
 .hint{font-size:12.5px;color:var(--sub);margin:6px 2px}
 .fab{position:fixed;bottom:calc(86px + env(safe-area-inset-bottom));width:68px;height:68px;border-radius:50%;border:0;background:var(--acc);color:var(--fabtx);font-weight:800;font-size:12.5px;line-height:1.25;box-shadow:0 4px 14px rgba(0,0,0,.28);opacity:.93;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .fab .big{font-size:22px;line-height:1}
@@ -364,12 +373,169 @@ function rowEl(title,subt,list,onclick,extra){
     h('div',{class:'pc'},P+'%'));
 }
 
+/* ---------- OX 문제 (조문 빈칸 기반 자동 생성) ---------- */
+var OXQ=[],OXPOOL={},OXBYSUF={};
+A.forEach(function(a){
+  if(!a.nb)return;
+  a.paras.forEach(function(p,pi){
+    var bl=p.segs.filter(function(s){return s[1]});
+    if(!bl.length)return;
+    var full=p.segs.map(function(s){return s[0]}).join('');
+    if(full.replace(/\s/g,'').length<8)return;
+    OXQ.push({a:a,pi:pi,id:'ox:'+a.no+'#'+pi});
+    bl.forEach(function(s){var t=s[0].trim();if(t.length>=2&&t.length<=20)OXPOOL[t]=(OXPOOL[t]||0)+1});
+  });
+});
+Object.keys(OXPOOL).forEach(function(t){[t.slice(-1),'2:'+t.slice(-2)].forEach(function(k){(OXBYSUF[k]=OXBYSUF[k]||[]).push(t)})});
+var OXSWAP=[['이내','이후'],['이상','이하'],['초과','미만'],['전','후'],['있다','없다'],['아니한다','한다'],['하여야','할 수 있다'],['포함한다','포함하지 아니한다'],['특허청장','특허심판원장'],['심사관','심판관'],['출원인','특허권자'],['전용실시권','통상실시권'],['전용실시권자','통상실시권자'],['특허권자','전용실시권자'],['대통령령','산업통상자원부령'],['국내','국외'],['공개','공고'],['취소','무효'],['결정','심결'],['허가','등록'],['지체 없이','30일 이내에']];
+var OXNUMS=[1,2,3,4,5,6,7,9,10,12,14,15,18,20,30,60,90];
+function rnd(n){return Math.floor(Math.random()*n)}
+function oxDistract(ans,para){
+  var t=ans.trim();
+  // 1) 숫자 바꾸기
+  var m=t.match(/\d+/);
+  if(m){var n=+m[0],c=OXNUMS.filter(function(x){return x!==n&&Math.abs(x-n)<=Math.max(10,n)});
+    if(c.length)return t.replace(m[0],String(c[rnd(c.length)]))}
+  // 2) 반대말 짝
+  var sw=OXSWAP.filter(function(p){return t===p[0]||t===p[1]});
+  if(sw.length){var p=sw[rnd(sw.length)];var r=t===p[0]?p[1]:p[0];if(para.indexOf(r)<0||Math.random()<.5)return r}
+  // 3) 끝 글자가 같은 다른 빈칸 답
+  var k=t.length>=3?'2:'+t.slice(-2):t.slice(-1),pool=(OXBYSUF[k]||[]).filter(function(x){
+    return x!==t&&Math.abs(x.length-t.length)<=Math.max(2,Math.round(t.length*.4))&&x.indexOf(t)<0&&t.indexOf(x)<0&&para.indexOf(x)<0});
+  if(pool.length)return pool[rnd(pool.length)];
+  return null;
+}
+function oxMake(q){
+  var segs=q.a.paras[q.pi].segs,para=segs.map(function(s){return s[0]}).join('');
+  var idx=[];segs.forEach(function(s,i){if(s[1])idx.push(i)});
+  var truth=Math.random()<.5,chg=-1,wrong=null;
+  if(!truth){
+    var order=idx.slice().sort(function(){return Math.random()-.5});
+    for(var i=0;i<order.length;i++){var d=oxDistract(segs[order[i]][0],para);if(d){chg=order[i];wrong=d;break}}
+    if(chg<0)truth=true;
+  }
+  return {q:q,truth:truth,chg:chg,wrong:wrong};
+}
+function oxSt(q){return st(q.id)}
+function oxNodes(item,reveal){
+  var segs=item.q.a.paras[item.q.pi].segs;
+  return segs.map(function(s,i){
+    if(i!==item.chg)return s[1]&&reveal?h('span',{class:'oxk'},s[0]):document.createTextNode(s[0]);
+    if(!reveal)return document.createTextNode(item.wrong);
+    return h('span',null,h('s',{class:'oxw'},item.wrong),h('span',{class:'oxr'},s[0]));
+  });
+}
+var oxs=null;
+function oxStart(label,list,n){
+  if(!list.length){toast('해당하는 문제가 없어요');return}
+  var l=list.slice().sort(function(){return Math.random()-.5});
+  if(n)l=l.slice(0,n);
+  oxs={label:label,items:l.map(oxMake),pos:0,ok:0,done:0,ans:null,src:list,n:n};
+  oxCard();
+}
+function oxStartOrd(label,list){oxs={label:label,items:list.map(oxMake),pos:0,ok:0,done:0,ans:null,src:list,n:0,ord:true};oxCard()}
+function oxCard(){
+  view='ox';stopTTS();
+  var it=oxs.items[oxs.pos],a=it.q.a,p=a.paras[it.q.pi],ans=oxs.ans;
+  var top=h('div',{class:'top'},
+    h('button',{onclick:function(){oxs=null;home()}},'← 홈'),
+    h('div',{class:'lab'},oxs.label+' · '+(oxs.pos+1)+'/'+oxs.items.length+' · 정답 '+oxs.ok));
+  var s=oxSt(it.q);
+  var card=h('article',{class:'card'},
+    h('div',{class:'ah'},h('span',{class:'no'},a.no),h('span',{class:'ti'},a.title.map(function(x){return x[0]}).join('')),
+      h('span',{class:'st'},'★'.repeat(a.stars)),
+      s.v===2?h('span',{class:'badge bw'},'W'):s.v===1?h('span',{class:'badge bv'},'V'):null,
+      h('div',{class:'chap'},a.chap)),
+    h('p',{class:'p l'+p.lvl},oxNodes(it,!!ans)));
+  var res=null;
+  if(ans){
+    var right=(ans==='o')===it.truth;
+    res=h('div',{class:'oxres '+(right?'ok':'ng')},
+      h('b',null,right?'정답!':'오답'),' 이 지문은 ',h('b',null,it.truth?'O (맞는 지문)':'X (틀린 지문)'),
+      it.truth?'':h('span',null,' · ',h('s',null,it.wrong),' → ',h('b',null,it.q.a.paras[it.q.pi].segs[it.chg][0])));
+  }
+  var go=function(c){
+    if(oxs.ans)return;
+    oxs.ans=c;oxs.done++;
+    var right=(c==='o')===it.truth;
+    if(right){oxs.ok++;markRight(it.q.id)}else markWrong(it.q.id);
+    oxCard();
+  };
+  var next=function(){
+    oxs.ans=null;
+    if(oxs.pos>=oxs.items.length-1){oxFinish();return}
+    oxs.pos++;slideDir=1;oxCard();
+  };
+  var bb=h('div',{class:'bb'},h('div',{class:'in',style:'grid-template-columns:1fr 1fr'},
+    ans?h('button',{class:'btn ghost',style:'font-size:15px',onclick:function(){startDeck(a.no+' 조문',[a],0)}},'조문 보기'):h('button',{class:'oxb o',onclick:function(){go('o')}},'O'),
+    ans?h('button',{class:'btn',style:'font-size:17px',onclick:next},oxs.pos>=oxs.items.length-1?'결과 보기':'다음 ›'):h('button',{class:'oxb x',onclick:function(){go('x')}},'X')));
+  var holder=h('div',{class:'slider'},card,res);
+  if(slideDir){holder.classList.add('in-r');slideDir=0}
+  mount(h('div',{class:'sw'},top,h('div',{class:'wrap',style:'padding-top:4px'},holder,
+    ans?h('button',{class:'btn ghost',style:'margin-top:6px;font-size:14px;padding:10px',onclick:function(){var on=markX(it.q.id);toast(on?'X: 이 문제는 앞으로 빠져요':'X 해제');next()}},oxSt(it.q).x?'X 해제 (다시 나오게)':'X 완벽해요 · 앞으로 빼기'):null,
+    h('p',{class:'hint'},'WOV: 틀리면 V(두 번째면 W) · 맞히면 표시 하나 지움 · 완벽하면 X로 빼기')),bb));
+}
+function oxFinish(){
+  view='home';
+  var w=h('div',{class:'wrap'},h('div',{class:'done'},
+    h('div',{class:'big'},oxs.ok===oxs.items.length?'🎉':'📝'),h('h1',null,oxs.ok+' / '+oxs.items.length+' 정답'),
+    h('p',{class:'sub'},oxs.label)),
+    h('div',{class:'grid'},
+      h('button',{class:'btn',onclick:function(){var l=oxs.items.filter(function(it){return oxSt(it.q).v>0}).map(function(it){return it.q});oxStart('틀린 OX 다시',l)}},'틀린 문제 다시'),
+      h('button',{class:'btn ghost',onclick:function(){oxs.ord?oxStartOrd(oxs.label,oxs.src):oxStart(oxs.label,oxs.src,oxs.n)}},'한 번 더'),
+      h('button',{class:'btn ghost',onclick:function(){oxs=null;home()}},'홈으로')));
+  mount(w);
+}
+function tabBar(){
+  var t=cfg.tab||'blank';
+  return h('div',{class:'tabs'},
+    h('button',{class:t==='blank'?'on':'',onclick:function(){cfg.tab='blank';saveCfg();home()}},'빈칸'),
+    h('button',{class:t==='ox'?'on':'',onclick:function(){cfg.tab='ox';saveCfg();home()}},'OX'));
+}
+function oxHome(w){
+  var live=OXQ.filter(function(q){return inStar(q.a)&&!oxSt(q).x});
+  var wl=live.filter(function(q){return oxSt(q).v>0}),ww=wl.filter(function(q){return oxSt(q).v===2});
+  var seen=live.filter(function(q){return oxSt(q).seen>0}).length;
+  w.append(h('p',{class:'sub',style:'margin:6px 0 10px'},'OX 문제 '+live.length+'개 · 풀어 본 문제 '+seen+'개'));
+  w.append(h('h2',null,'바로 풀기'));
+  var g=h('div',{class:'grid'});
+  g.append(h('button',{class:'btn',onclick:function(){oxStart('랜덤 20문제',live,20)}},'랜덤 20문제'));
+  g.append(h('button',{class:'btn ghost',onclick:function(){oxStart('안 푼 문제',live.filter(function(q){return !oxSt(q).seen}),20)}},'안 푼 문제 20개'));
+  w.append(g);
+  w.append(h('h2',null,'복습 (WOV)'));
+  var lV=live.filter(function(q){return oxSt(q).v===1}),lO=live.filter(function(q){return oxSt(q).v===0});
+  var g3=h('div',{class:'grid'});
+  [['V만 보기',lV,'var(--acc)'],['W+V 보기',ww.concat(lV),'var(--ng)'],['W+O 보기',ww.concat(lO),'var(--ok)']].forEach(function(c){
+    g3.append(h('button',{class:'btn ghost',style:'text-align:left;display:flex;justify-content:space-between;border-color:'+c[2],onclick:function(){if(!c[1].length){toast('해당 문제가 없어요');return}oxStartOrd('OX '+c[0],c[1])}},
+      h('span',null,c[0]),h('span',{style:'color:var(--sub);font-weight:500'},c[1].length+'개')));
+  });
+  w.append(g3);
+  w.append(h('h2',null,'장별 OX'));
+  var g2=h('div',{class:'grid'});
+  CHAPS.forEach(function(c){
+    var l=live.filter(function(q){return q.a.chap===c});if(!l.length)return;
+    var sn=l.filter(function(q){return oxSt(q).seen>0}).length,wr=l.filter(function(q){return oxSt(q).v>0}).length;
+    g2.append(h('button',{class:'row',onclick:function(){oxStart(c,l,20)}},
+      h('div',{class:'t'},h('b',null,c),h('span',null,l.length+'문제 · 푼 것 '+sn+(wr?' · 틀림 '+wr:''))),
+      h('div',{class:'pc'},'20문제 ›')));
+  });
+  w.append(g2);
+  w.append(h('p',{class:'hint'},'X로 뺀 문제는 목록에서 빠져요. 문제는 매번 새로 섞여요. 같은 항이라도 O로 나올 때도, 한 곳이 바뀐 X로 나올 때도 있어요.'));
+}
+
 function home(){
   stopTTS();view='home';deck=null;ttsBtn=null;
   var w=h('div',{class:'wrap'});
   w.append(h('h1',null,'특허법 조문 빈칸'),
     h('p',{class:'sub'},'조문 '+A.length+'개 · 빈칸 '+TOTALBL+'개 · 빈칸을 탭하면 정답이 나와요'),
-    h('p',{class:'sub',id:'syncst',style:'margin-top:4px'}),h('div',{id:'syncbtn'}));
+    h('p',{class:'sub',id:'syncst',style:'margin-top:4px'}),h('div',{id:'syncbtn'}),tabBar());
+  if(cfg.tab==='ox'){
+    var oc=h('div',{class:'chips'});
+    [[0,'전체'],[2,'★★ 이상'],[3,'★★★만']].forEach(function(c){
+      oc.append(h('button',{class:'chip'+(cfg.star===c[0]?' on':''),onclick:function(){cfg.star=c[0];saveCfg();home()}},c[1]));
+    });
+    w.append(oc);oxHome(w);mount(w);setStatus(sync.status);return;
+  }
   var chips=h('div',{class:'chips'});
   [[0,'전체'],[2,'★★ 이상'],[3,'★★★만']].forEach(function(c){
     chips.append(h('button',{class:'chip'+(cfg.star===c[0]?' on':''),onclick:function(){cfg.star=c[0];saveCfg();home()}},c[1]));
