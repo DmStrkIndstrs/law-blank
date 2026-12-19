@@ -67,6 +67,9 @@ input[type=search],input[type=date],select{width:100%;padding:11px 12px;border-r
 .oxres.ok{background:rgba(46,139,87,.13);border:1px solid var(--ok)}.oxres.ng{background:rgba(210,69,61,.12);border:1px solid var(--ng)}
 .oxk{color:var(--acc2);font-weight:700;border-bottom:2px solid var(--acc)}
 .oxw{color:var(--ng)}.oxr{color:var(--ok);font-weight:800;margin-left:4px}
+.mbimg{display:block;width:100%;height:auto;margin:6px 0;border-radius:6px;background:#fff}
+.mbimg.tg{outline:3px solid #e0a100;outline-offset:2px}
+@media (prefers-color-scheme:dark){.mbimg{filter:invert(.88) hue-rotate(180deg)}}
 .hint{font-size:12.5px;color:var(--sub);margin:6px 2px}
 .fab{position:fixed;bottom:calc(86px + env(safe-area-inset-bottom));width:68px;height:68px;border-radius:50%;border:0;background:var(--acc);color:var(--fabtx);font-weight:800;font-size:12.5px;line-height:1.25;box-shadow:0 4px 14px rgba(0,0,0,.28);opacity:.93;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .fab .big{font-size:22px;line-height:1}
@@ -487,11 +490,102 @@ function oxFinish(){
       h('button',{class:'btn ghost',onclick:function(){oxs=null;home()}},'홈으로')));
   mount(w);
 }
+/* ---------- 민법 OX (민공연 2회독) ---------- */
+var MB=null,MBQ=[],mbs=null,mbLoading=false;
+function mbKey(i){return 'mb:'+i}
+function mbSt(q){var p=prog[mbKey(q.i)];if(!p)return {v:1,x:false,seen:0};return st(mbKey(q.i))}
+function mbLoad(cb){
+  if(MB){cb();return}
+  if(mbLoading)return;mbLoading=true;
+  fetch('mb/data.json').then(function(r){return r.json()}).then(function(d){
+    MB=d;MBQ=[];
+    d.g.forEach(function(g){g.it.forEach(function(it){if(it[1]==='q')MBQ.push({g:g,i:it[0],A:it[2]})})});
+    mbLoading=false;cb();
+  }).catch(function(){mbLoading=false;toast('민법 문제를 불러오지 못했어요 (인터넷 확인)')});
+}
+function mbImg(i,cls){return h('img',{src:'mb/img/'+('000'+i).slice(-4)+'.webp',class:'mbimg'+(cls?' '+cls:''),loading:'lazy',alt:''})}
+function mbStart(label,list,shuffle,n){
+  if(!list.length){toast('해당하는 문제가 없어요');return}
+  var l=list.slice();if(shuffle)l.sort(function(){return Math.random()-.5});if(n)l=l.slice(0,n);
+  var pos=0;
+  if(!shuffle){var last=cfg.pos&&cfg.pos['mb|'+label];if(last!=null){for(var k=0;k<l.length;k++)if(l[k].i===last){pos=k;break}}}
+  mbs={label:label,items:l,pos:pos,ok:0,ans:null,src:list,shuffle:shuffle,n:n};mbCard();
+}
+function mbCard(){
+  view='ox';stopTTS();
+  var q=mbs.items[mbs.pos],ans=mbs.ans,s=mbSt(q);
+  if(!mbs.shuffle){if(!cfg.pos)cfg.pos={};if(cfg.pos['mb|'+mbs.label]!==q.i){cfg.pos['mb|'+mbs.label]=q.i;saveCfg()}}
+  var top=h('div',{class:'top'},
+    h('button',{onclick:function(){mbs=null;home()}},'← 홈'),
+    h('div',{class:'lab'},mbs.label+' · '+(mbs.pos+1)+'/'+mbs.items.length+' · 정답 '+mbs.ok));
+  var card=h('article',{class:'card',style:'padding:12px'},
+    h('div',{class:'ah',style:'font-size:14px'},h('span',{class:'no'},MB.ch[q.g.c]),
+      s.x?h('span',{class:'badge bx'},'X'):s.v===2?h('span',{class:'badge bw'},'W'):s.v===1?h('span',{class:'badge bv'},'V'):h('span',{class:'badge bo'},'O'),
+      h('div',{class:'chap'},'워크북 p.'+q.g.wp+' · '+q.g.g.replace(/^\d+/,''))));
+  q.g.it.forEach(function(it){
+    if(it[1]==='q'&&it[0]!==q.i)return;
+    card.append(mbImg(it[0],it[0]===q.i?'tg':''));
+  });
+  var res=null;
+  if(ans){
+    var right=ans!=='?'&&(ans==='o')===(q.A==='O');
+    res=h('div',{class:'oxres '+(right?'ok':'ng')},h('b',null,ans==='?'?'모름':right?'정답!':'오답'),' 정답은 ',h('b',null,q.A==='O'?'O (옳음)':'X (틀림)'));
+  }
+  var go=function(c){if(mbs.ans)return;mbs.ans=c;var right=c!=='?'&&(c==='o')===(q.A==='O');var sv=mbSt(q);if(right){mbs.ok++;save(mbKey(q.i),Math.max(0,sv.v-1),false)}else save(mbKey(q.i),Math.min(2,sv.v+1),false);mbCard()};
+  var next=function(){mbs.ans=null;if(mbs.pos>=mbs.items.length-1){mbFinish();return}mbs.pos++;slideDir=1;mbCard()};
+  var bb=h('div',{class:'bb'},h('div',{class:'in',style:'grid-template-columns:'+(ans?'1fr':'1fr 0.8fr 1fr')},
+    ans?h('button',{class:'btn',style:'font-size:17px',onclick:next},mbs.pos>=mbs.items.length-1?'결과 보기':'다음 ›'):h('button',{class:'oxb o',onclick:function(){go('o')}},'O'),
+    ans?null:h('button',{class:'oxb q',onclick:function(){go('?')}},'모름'),
+    ans?null:h('button',{class:'oxb x',onclick:function(){go('x')}},'X')));
+  var holder=h('div',{class:'slider'},card,res,
+    ans?h('button',{class:'btn ghost',style:'margin-top:6px;font-size:14px;padding:10px',onclick:function(){var on=markX(mbKey(q.i));toast(on?'X: 앞으로 빠져요':'X 해제');next()}},s.x?'X 해제 (다시 나오게)':'X 완벽해요 · 앞으로 빼기'):null,
+    h('p',{class:'hint'},'노란 테두리가 이번 지문이에요. 틀리거나 모름이면 V(두 번째면 W), 맞히면 표시 하나 지움.'));
+  if(slideDir){holder.classList.add('in-r');slideDir=0}
+  mount(h('div',{class:'sw'},top,h('div',{class:'wrap',style:'padding-top:4px'},holder),bb));
+}
+function mbFinish(){
+  view='home';
+  if(!mbs.shuffle&&cfg.pos){delete cfg.pos['mb|'+mbs.label];saveCfg()}
+  mount(h('div',{class:'wrap'},h('div',{class:'done'},h('div',{class:'big'},'📝'),h('h1',null,mbs.ok+' / '+mbs.items.length+' 정답'),h('p',{class:'sub'},mbs.label)),
+    h('div',{class:'grid'},
+      h('button',{class:'btn',onclick:function(){var l=mbs.items.filter(function(q){return mbSt(q).v>0});mbStart('민법 틀린 것 다시',l,false)}},'틀린 문제 다시'),
+      h('button',{class:'btn ghost',onclick:function(){mbStart(mbs.label,mbs.src,mbs.shuffle,mbs.n)}},'한 번 더'),
+      h('button',{class:'btn ghost',onclick:function(){mbs=null;home()}},'홈으로'))));
+}
+function mbHome(w){
+  if(!MB){w.append(h('p',{class:'sub',style:'margin:14px 0'},'민법 문제 불러오는 중…'));mbLoad(function(){if(cfg.tab==='mb'&&view==='home')home()});return}
+  var live=MBQ.filter(function(q){return !mbSt(q).x});
+  var lW=live.filter(function(q){return mbSt(q).v===2}),lV=live.filter(function(q){return mbSt(q).v===1}),lO=live.filter(function(q){return mbSt(q).v===0});
+  w.append(h('p',{class:'sub',style:'margin:10px 0'},'민공연 2회독 지문 '+MBQ.length+'개 · 처음엔 모두 V(한 번 틀림)로 시작해요'));
+  w.append(h('h2',null,'복습 (WOV)'));
+  var g3=h('div',{class:'grid'});
+  [['V만 보기',lV,'var(--acc)'],['W+V 보기',lW.concat(lV),'var(--ng)'],['W+O 보기',lW.concat(lO),'var(--ok)']].forEach(function(c){
+    var lp=cfg.pos&&cfg.pos['mb|민법 '+c[0]];
+    g3.append(h('button',{class:'btn ghost',style:'text-align:left;display:flex;justify-content:space-between;border-color:'+c[2],onclick:function(){mbStart('민법 '+c[0],c[1],false)}},
+      h('span',null,c[0]),h('span',{style:'color:var(--sub);font-weight:500'},c[1].length+'개'+(lp!=null&&c[1].some(function(q){return q.i===lp})?' · 이어서':''))));
+  });
+  g3.append(h('button',{class:'btn ghost',onclick:function(){mbStart('민법 랜덤 20',live,true,20)}},'랜덤 20문제'));
+  w.append(g3);
+  w.append(h('h2',null,'장별'));
+  var g2=h('div',{class:'grid'});
+  MB.ch.forEach(function(name,ci){
+    var l=live.filter(function(q){return q.g.c===ci});if(!l.length)return;
+    var wv=l.filter(function(q){return mbSt(q).v>0}).length;
+    var lp=cfg.pos&&cfg.pos['mb|'+name];
+    g2.append(h('button',{class:'row',onclick:function(){mbStart(name,l,false)}},
+      h('div',{class:'t'},h('b',null,name),h('span',null,l.length+'문제 · V/W '+wv+(lp!=null&&l.some(function(q){return q.i===lp})?' · 이어서':''))),
+      h('div',{class:'pc'},Math.round((l.length-wv)*100/l.length)+'%')));
+  });
+  w.append(g2);
+  w.append(h('p',{class:'hint'},'정답은 민공연 본책 해설의 정답을 글자 인식으로 읽어 붙였어요. 이상한 정답은 X로 빼 주세요.'));
+}
+
 function tabBar(){
   var t=cfg.tab||'blank';
-  return h('div',{class:'tabs'},
+  return h('div',{class:'tabs',style:'grid-template-columns:1fr 1fr 1fr'},
     h('button',{class:t==='blank'?'on':'',onclick:function(){cfg.tab='blank';saveCfg();home()}},'빈칸'),
-    h('button',{class:t==='ox'?'on':'',onclick:function(){cfg.tab='ox';saveCfg();home()}},'OX'));
+    h('button',{class:t==='ox'?'on':'',onclick:function(){cfg.tab='ox';saveCfg();home()}},'특허 OX'),
+    h('button',{class:t==='mb'?'on':'',onclick:function(){cfg.tab='mb';saveCfg();home()}},'민법 OX'));
 }
 function oxHome(w){
   var live=OXQ.filter(function(q){return inStar(q.a)&&!oxSt(q).x});
@@ -530,6 +624,7 @@ function home(){
   w.append(h('h1',null,'특허법 조문 빈칸'),
     h('p',{class:'sub'},'조문 '+A.length+'개 · 빈칸 '+TOTALBL+'개 · 빈칸을 탭하면 정답이 나와요'),
     h('p',{class:'sub',id:'syncst',style:'margin-top:4px'}),h('div',{id:'syncbtn'}),tabBar());
+  if(cfg.tab==='mb'){mbHome(w);mount(w);setStatus(sync.status);return}
   if(cfg.tab==='ox'){
     var oc=h('div',{class:'chips'});
     [[0,'전체'],[2,'★★ 이상'],[3,'★★★만']].forEach(function(c){
