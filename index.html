@@ -62,7 +62,7 @@ input[type=search],input[type=date],select{width:100%;padding:11px 12px;border-r
 .tabs button{border:0;border-radius:9px;padding:10px;font-size:16px;font-weight:700;background:transparent;color:var(--sub)}
 .tabs button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .oxb{border:0;border-radius:14px;padding:16px 0;font-size:30px;font-weight:900;color:#fff}
-.oxb.o{background:#1f5fbf}.oxb.x{background:#c0392b}
+.oxb.o{background:#1f5fbf}.oxb.q{background:#7a7a80;font-size:19px}.oxb.x{background:#c0392b}
 .oxres{border-radius:12px;padding:12px 14px;margin:4px 0 8px;font-size:15.5px;line-height:1.6}
 .oxres.ok{background:rgba(46,139,87,.13);border:1px solid var(--ok)}.oxres.ng{background:rgba(210,69,61,.12);border:1px solid var(--ng)}
 .oxk{color:var(--acc2);font-weight:700;border-bottom:2px solid var(--acc)}
@@ -449,15 +449,15 @@ function oxCard(){
     h('p',{class:'p l'+p.lvl},oxNodes(it,!!ans)));
   var res=null;
   if(ans){
-    var right=(ans==='o')===it.truth;
+    var right=ans!=='?'&&(ans==='o')===it.truth;
     res=h('div',{class:'oxres '+(right?'ok':'ng')},
-      h('b',null,right?'정답!':'오답'),' 이 지문은 ',h('b',null,it.truth?'O (맞는 지문)':'X (틀린 지문)'),
+      h('b',null,ans==='?'?'모름':right?'정답!':'오답'),' 이 지문은 ',h('b',null,it.truth?'O (맞는 지문)':'X (틀린 지문)'),
       it.truth?'':h('span',null,' · ',h('s',null,it.wrong),' → ',h('b',null,it.q.a.paras[it.q.pi].segs[it.chg][0])));
   }
   var go=function(c){
     if(oxs.ans)return;
     oxs.ans=c;oxs.done++;
-    var right=(c==='o')===it.truth;
+    var right=c!=='?'&&(c==='o')===it.truth;
     if(right){oxs.ok++;markRight(it.q.id)}else markWrong(it.q.id);
     oxCard();
   };
@@ -466,14 +466,15 @@ function oxCard(){
     if(oxs.pos>=oxs.items.length-1){oxFinish();return}
     oxs.pos++;slideDir=1;oxCard();
   };
-  var bb=h('div',{class:'bb'},h('div',{class:'in',style:'grid-template-columns:1fr 1fr'},
+  var bb=h('div',{class:'bb'},h('div',{class:'in',style:'grid-template-columns:'+(ans?'1fr 1fr':'1fr 0.8fr 1fr')},
     ans?h('button',{class:'btn ghost',style:'font-size:15px',onclick:function(){startDeck(a.no+' 조문',[a],0)}},'조문 보기'):h('button',{class:'oxb o',onclick:function(){go('o')}},'O'),
+    ans?null:h('button',{class:'oxb q',onclick:function(){go('?')}},'모름'),
     ans?h('button',{class:'btn',style:'font-size:17px',onclick:next},oxs.pos>=oxs.items.length-1?'결과 보기':'다음 ›'):h('button',{class:'oxb x',onclick:function(){go('x')}},'X')));
   var holder=h('div',{class:'slider'},card,res);
   if(slideDir){holder.classList.add('in-r');slideDir=0}
   mount(h('div',{class:'sw'},top,h('div',{class:'wrap',style:'padding-top:4px'},holder,
     ans?h('button',{class:'btn ghost',style:'margin-top:6px;font-size:14px;padding:10px',onclick:function(){var on=markX(it.q.id);toast(on?'X: 이 문제는 앞으로 빠져요':'X 해제');next()}},oxSt(it.q).x?'X 해제 (다시 나오게)':'X 완벽해요 · 앞으로 빼기'):null,
-    h('p',{class:'hint'},'WOV: 틀리면 V(두 번째면 W) · 맞히면 표시 하나 지움 · 완벽하면 X로 빼기')),bb));
+    h('p',{class:'hint'},'WOV: 틀리거나 모름이면 V(두 번째면 W) · 맞히면 표시 하나 지움 · 완벽하면 X로 빼기')),bb));
 }
 function oxFinish(){
   view='home';
