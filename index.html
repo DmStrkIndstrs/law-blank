@@ -68,6 +68,7 @@ input[type=search],input[type=date],select{width:100%;padding:11px 12px;border-r
 .oxk{color:var(--acc2);font-weight:700;border-bottom:2px solid var(--acc)}
 .oxw{color:var(--ng)}.oxr{color:var(--ok);font-weight:800;margin-left:4px}
 .mbimg{display:block;width:100%;height:auto;margin:6px 0;border-radius:6px;background:#fff}
+.exz{overflow-x:auto;-webkit-overflow-scrolling:touch}.exz.big .mbimg{width:190%;max-width:none}
 .mbimg.tg{outline:3px solid #e0a100;outline-offset:2px}
 @media (prefers-color-scheme:dark){.mbimg{filter:invert(.88) hue-rotate(180deg)}}
 .stem{font-size:.86em;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;color:var(--sub);line-height:1.6}
@@ -495,17 +496,17 @@ function oxFinish(){
 /* ---------- 민법 OX (민공연 2회독) ---------- */
 var MB=null,MBQ=[],mbs=null,mbLoading=false;
 function mbKey(i){return 'mb:'+i}
-function mbSt(q){var p=prog[mbKey(q.i)];if(!p)return {v:1,x:false,seen:0};return st(mbKey(q.i))}
+function mbSt(q){var p=prog[mbKey(q.i)];if(!p)return {v:q.v2?1:0,x:false,seen:0};return st(mbKey(q.i))}
 function mbLoad(cb){
   if(MB){cb();return}
   if(mbLoading)return;mbLoading=true;
   fetch('mb/data.json').then(function(r){return r.json()}).then(function(d){
     MB=d;MBQ=[];
-    d.g.forEach(function(g){g.it.forEach(function(it){if(it[1]==='q')MBQ.push({g:g,i:it[0],A:it[2]})})});
+    d.g.forEach(function(g){g.it.forEach(function(it){if(it[1]==='q')MBQ.push({g:g,i:it[0],A:it[2],E:it[3],v2:it[4]})})});
     mbLoading=false;cb();
   }).catch(function(){mbLoading=false;toast('민법 문제를 불러오지 못했어요 (인터넷 확인)')});
 }
-function mbImg(i,cls){return h('img',{src:'mb/img/'+('000'+i).slice(-4)+'.webp',class:'mbimg'+(cls?' '+cls:''),loading:'lazy',alt:''})}
+function mbImg(i,cls,dir){return h('img',{src:'mb/'+(dir||'img')+'/'+('0000'+i).slice(-5)+'.webp',class:'mbimg'+(cls?' '+cls:''),loading:'lazy',alt:''})}
 function mbStart(label,list,shuffle,n){
   if(!list.length){toast('해당하는 문제가 없어요');return}
   var l=list.slice();if(shuffle)l.sort(function(){return Math.random()-.5});if(n)l=l.slice(0,n);
@@ -523,15 +524,16 @@ function mbCard(){
   var card=h('article',{class:'card',style:'padding:12px'},
     h('div',{class:'ah',style:'font-size:14px'},h('span',{class:'no'},MB.ch[q.g.c]),
       s.x?h('span',{class:'badge bx'},'X'):s.v===2?h('span',{class:'badge bw'},'W'):s.v===1?h('span',{class:'badge bv'},'V'):h('span',{class:'badge bo'},'O'),
-      h('div',{class:'chap'},'워크북 p.'+q.g.wp+' · '+q.g.g.replace(/^\d+/,''))));
-  q.g.it.forEach(function(it){
+      h('div',{class:'chap'},'워크북 p.'+q.g.wp+(q.v2?' · 2회독':''))));
+  q.g.it.forEach(function(it,k){
+    if(k===0&&it[1]==='h'&&q.g.it.length>1)return;
     if(it[1]==='q'&&it[0]!==q.i)return;
     card.append(mbImg(it[0],it[0]===q.i?'tg':''));
   });
   var res=null;
   if(ans){
     var right=ans!=='?'&&(ans==='o')===(q.A==='O');
-    res=h('div',{class:'oxres '+(right?'ok':'ng')},h('b',null,ans==='?'?'모름':right?'정답!':'오답'),' 정답은 ',h('b',null,q.A==='O'?'O (옳음)':'X (틀림)'));
+    res=h('div',{class:'oxres '+(right?'ok':'ng')},h('b',null,ans==='?'?'모름':right?'정답!':'오답'),' 정답은 ',h('b',null,q.A==='O'?'O (옳음)':'X (틀림)'),q.E!=null?h('div',{style:'margin-top:8px'},h('div',{class:'hint',style:'margin:0 0 4px'},'해설 (탭하면 크게)'),h('div',{class:'exz'},(function(){var im=mbImg(q.E,'','ex');im.addEventListener('click',function(){im.parentNode.classList.toggle('big')});return im})())):null);
   }
   var go=function(c){if(mbs.ans)return;mbs.ans=c;var right=c!=='?'&&(c==='o')===(q.A==='O');var sv=mbSt(q);if(right){mbs.ok++;save(mbKey(q.i),Math.max(0,sv.v-1),false)}else save(mbKey(q.i),Math.min(2,sv.v+1),false);mbCard()};
   var next=function(){mbs.ans=null;if(mbs.pos>=mbs.items.length-1){mbFinish();return}mbs.pos++;slideDir=1;mbCard()};
@@ -541,9 +543,9 @@ function mbCard(){
     ans?null:h('button',{class:'oxb x',onclick:function(){go('x')}},'X')));
   var holder=h('div',{class:'slider'},card,res,
     ans?h('button',{class:'btn ghost',style:'margin-top:6px;font-size:14px;padding:10px',onclick:function(){var on=markX(mbKey(q.i));toast(on?'X: 앞으로 빠져요':'X 해제');next()}},s.x?'X 해제 (다시 나오게)':'X 완벽해요 · 앞으로 빼기'):null,
-    h('p',{class:'hint'},'노란 테두리가 이번 지문이에요. 틀리거나 모름이면 V(두 번째면 W), 맞히면 표시 하나 지움.'));
+    h('p',{class:'hint'},'노란 테두리가 이번 지문이고, 위는 문제 번호·사례예요. 틀리거나 모름이면 V(두 번째면 W), 맞히면 표시 하나 지움.'));
   if(slideDir){holder.classList.add('in-r');slideDir=0}
-  mount(h('div',{class:'sw'},top,h('div',{class:'wrap',style:'padding-top:4px'},holder),bb));
+  mount(h('div',{class:'sw'},top,h('div',{class:'wrap',style:'padding-top:4px;padding-bottom:110px'},holder),bb));
 }
 function mbFinish(){
   view='home';
@@ -558,7 +560,7 @@ function mbHome(w){
   if(!MB){w.append(h('p',{class:'sub',style:'margin:14px 0'},'민법 문제 불러오는 중…'));mbLoad(function(){if(cfg.tab==='mb'&&view==='home')home()});return}
   var live=MBQ.filter(function(q){return !mbSt(q).x});
   var lW=live.filter(function(q){return mbSt(q).v===2}),lV=live.filter(function(q){return mbSt(q).v===1}),lO=live.filter(function(q){return mbSt(q).v===0});
-  w.append(h('p',{class:'sub',style:'margin:10px 0'},'민공연 2회독 지문 '+MBQ.length+'개 · 처음엔 모두 V(한 번 틀림)로 시작해요'));
+  w.append(h('p',{class:'sub',style:'margin:10px 0'},'민공연 지문 '+MBQ.length+'개 · 2회독에 있던 '+MBQ.filter(function(q){return q.v2}).length+'개는 V로 시작해요'));
   w.append(h('h2',null,'복습 (WOV)'));
   var g3=h('div',{class:'grid'});
   [['V만 보기',lV,'var(--acc)'],['W+V 보기',lW.concat(lV),'var(--ng)'],['W+O 보기',lW.concat(lO),'var(--ok)']].forEach(function(c){
