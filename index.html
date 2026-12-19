@@ -70,6 +70,8 @@ input[type=search],input[type=date],select{width:100%;padding:11px 12px;border-r
 .mbimg{display:block;width:100%;height:auto;margin:6px 0;border-radius:6px;background:#fff}
 .mbimg.tg{outline:3px solid #e0a100;outline-offset:2px}
 @media (prefers-color-scheme:dark){.mbimg{filter:invert(.88) hue-rotate(180deg)}}
+.stem{font-size:.86em;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;color:var(--sub);line-height:1.6}
+.exp{margin-top:8px;font-size:14.5px;line-height:1.7;color:var(--tx);border-top:1px dashed var(--line);padding-top:8px}
 .hint{font-size:12.5px;color:var(--sub);margin:6px 2px}
 .fab{position:fixed;bottom:calc(86px + env(safe-area-inset-bottom));width:68px;height:68px;border-radius:50%;border:0;background:var(--acc);color:var(--fabtx);font-weight:800;font-size:12.5px;line-height:1.25;box-shadow:0 4px 14px rgba(0,0,0,.28);opacity:.93;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .fab .big{font-size:22px;line-height:1}
@@ -580,6 +582,95 @@ function mbHome(w){
   w.append(h('p',{class:'hint'},'정답은 민공연 본책 해설의 정답을 글자 인식으로 읽어 붙였어요. 이상한 정답은 X로 빼 주세요.'));
 }
 
+/* ---------- 특허 OX (해례 기출 객관식) ---------- */
+var HR=null,HRQ=[],hrs=null,hrLoading=false;
+function hrKey(i){return 'hr:'+i}
+function hrSt(q){return st(hrKey(q.i))}
+function hrLoad(cb){
+  if(HR){cb();return}
+  if(hrLoading)return;hrLoading=true;
+  fetch('hr/data.json').then(function(r){return r.json()}).then(function(d){
+    HR=d;HRQ=d.q.map(function(r,i){return {i:i,c:r[0],q:r[1],A:r[2]?'O':'X',ex:r[3],src:r[4],stem:r[5],lab:r[6]}});hrLoading=false;cb();
+  }).catch(function(){hrLoading=false;toast('특허 OX를 불러오지 못했어요 (인터넷 확인)')});
+}
+function hrStart(label,list,shuffle,n){
+  if(!list.length){toast('해당하는 문제가 없어요');return}
+  var l=list.slice();if(shuffle)l.sort(function(){return Math.random()-.5});if(n)l=l.slice(0,n);
+  var pos=0;
+  if(!shuffle){var last=cfg.pos&&cfg.pos['hr|'+label];if(last!=null){for(var k=0;k<l.length;k++)if(l[k].i===last){pos=k;break}}}
+  hrs={label:label,items:l,pos:pos,ok:0,ans:null,src:list,shuffle:shuffle,n:n};hrCard();
+}
+function hrCard(){
+  view='ox';stopTTS();
+  var q=hrs.items[hrs.pos],ans=hrs.ans,s=hrSt(q);
+  if(!hrs.shuffle){if(!cfg.pos)cfg.pos={};if(cfg.pos['hr|'+hrs.label]!==q.i){cfg.pos['hr|'+hrs.label]=q.i;saveCfg()}}
+  var top=h('div',{class:'top'},
+    h('button',{onclick:function(){hrs=null;home()}},'← 홈'),
+    h('div',{class:'lab'},hrs.label+' · '+(hrs.pos+1)+'/'+hrs.items.length+' · 정답 '+hrs.ok));
+  var card=h('article',{class:'card'},
+    h('div',{class:'ah',style:'font-size:14px'},h('span',{class:'no'},HR.ch[q.c]),
+      s.x?h('span',{class:'badge bx'},'X'):s.v===2?h('span',{class:'badge bw'},'W'):s.v===1?h('span',{class:'badge bv'},'V'):null,
+      q.src?h('div',{class:'chap'},'['+q.src+']'):null),
+    q.stem?h('div',{class:'stem'},q.stem):null,
+    h('p',{class:'p'},(q.lab?q.lab+' ':''),q.q));
+  var res=null;
+  if(ans){
+    var right=ans!=='?'&&(ans==='o')===(q.A==='O');
+    res=h('div',{class:'oxres '+(right?'ok':'ng')},h('b',null,ans==='?'?'모름':right?'정답!':'오답'),' 정답은 ',h('b',null,q.A==='O'?'O':'X'),
+      q.ex?h('div',{class:'exp'},q.ex):null);
+  }
+  var go=function(c){if(hrs.ans)return;hrs.ans=c;var right=c!=='?'&&(c==='o')===(q.A==='O');if(right){hrs.ok++;markRight(hrKey(q.i))}else markWrong(hrKey(q.i));hrCard()};
+  var next=function(){hrs.ans=null;if(hrs.pos>=hrs.items.length-1){hrFinish();return}hrs.pos++;slideDir=1;hrCard()};
+  var bb=h('div',{class:'bb'},h('div',{class:'in',style:'grid-template-columns:'+(ans?'1fr':'1fr 0.8fr 1fr')},
+    ans?h('button',{class:'btn',style:'font-size:17px',onclick:next},hrs.pos>=hrs.items.length-1?'결과 보기':'다음 ›'):h('button',{class:'oxb o',onclick:function(){go('o')}},'O'),
+    ans?null:h('button',{class:'oxb q',onclick:function(){go('?')}},'모름'),
+    ans?null:h('button',{class:'oxb x',onclick:function(){go('x')}},'X')));
+  var holder=h('div',{class:'slider'},card,res,
+    ans?h('button',{class:'btn ghost',style:'margin-top:6px;font-size:14px;padding:10px',onclick:function(){var on=markX(hrKey(q.i));toast(on?'X: 앞으로 빠져요':'X 해제');next()}},s.x?'X 해제 (다시 나오게)':'X 완벽해요 · 앞으로 빼기'):null,
+    h('p',{class:'hint'},'틀리거나 모름이면 V(두 번째면 W), 맞히면 표시 하나 지움.'));
+  if(slideDir){holder.classList.add('in-r');slideDir=0}
+  mount(h('div',{class:'sw'},top,h('div',{class:'wrap',style:'padding-top:4px;padding-bottom:110px'},holder),bb));
+}
+function hrFinish(){
+  view='home';
+  if(!hrs.shuffle&&cfg.pos){delete cfg.pos['hr|'+hrs.label];saveCfg()}
+  mount(h('div',{class:'wrap'},h('div',{class:'done'},h('div',{class:'big'},'📝'),h('h1',null,hrs.ok+' / '+hrs.items.length+' 정답'),h('p',{class:'sub'},hrs.label)),
+    h('div',{class:'grid'},
+      h('button',{class:'btn',onclick:function(){var l=hrs.items.filter(function(q){return hrSt(q).v>0});hrStart('특허 틀린 것 다시',l,false)}},'틀린 문제 다시'),
+      h('button',{class:'btn ghost',onclick:function(){hrStart(hrs.label,hrs.src,hrs.shuffle,hrs.n)}},'한 번 더'),
+      h('button',{class:'btn ghost',onclick:function(){hrs=null;home()}},'홈으로'))));
+}
+function hrHome(w){
+  if(!HR){w.append(h('p',{class:'sub',style:'margin:14px 0'},'특허 OX 불러오는 중…'));hrLoad(function(){if(cfg.tab==='ox'&&view==='home')home()});return}
+  var live=HRQ.filter(function(q){return !hrSt(q).x});
+  var lW=live.filter(function(q){return hrSt(q).v===2}),lV=live.filter(function(q){return hrSt(q).v===1}),lO=live.filter(function(q){return hrSt(q).v===0});
+  var seen=live.filter(function(q){return hrSt(q).seen>0}).length;
+  w.append(h('p',{class:'sub',style:'margin:10px 0'},'특허법 해례 기출 지문 '+HRQ.length+'개 · 풀어 본 것 '+seen+'개'));
+  w.append(h('h2',null,'바로 풀기'));
+  var g=h('div',{class:'grid'});
+  g.append(h('button',{class:'btn',onclick:function(){hrStart('특허 랜덤 20',live,true,20)}},'랜덤 20문제'));
+  g.append(h('button',{class:'btn ghost',onclick:function(){hrStart('특허 안 푼 문제',live.filter(function(q){return !hrSt(q).seen}),true,20)}},'안 푼 문제 20개'));
+  w.append(g);
+  w.append(h('h2',null,'복습 (WOV)'));
+  var g3=h('div',{class:'grid'});
+  [['V만 보기',lV,'var(--acc)'],['W+V 보기',lW.concat(lV),'var(--ng)'],['W+O 보기',lW.concat(lO),'var(--ok)']].forEach(function(c){
+    g3.append(h('button',{class:'btn ghost',style:'text-align:left;display:flex;justify-content:space-between;border-color:'+c[2],onclick:function(){hrStart('특허 '+c[0],c[1],false)}},
+      h('span',null,c[0]),h('span',{style:'color:var(--sub);font-weight:500'},c[1].length+'개')));
+  });
+  w.append(g3);
+  w.append(h('h2',null,'편별 (책 순서대로)'));
+  var g2=h('div',{class:'grid'});
+  HR.ch.forEach(function(name,ci){
+    var l=live.filter(function(q){return q.c===ci});if(!l.length)return;
+    var sn=l.filter(function(q){return hrSt(q).seen>0}).length,wr=l.filter(function(q){return hrSt(q).v>0}).length;
+    var lp=cfg.pos&&cfg.pos['hr|'+name];
+    g2.append(h('button',{class:'row',onclick:function(){hrStart(name,l,false)}},
+      h('div',{class:'t'},h('b',null,name),h('span',null,l.length+'문제 · 푼 것 '+sn+(wr?' · V/W '+wr:'')+(lp!=null&&l.some(function(q){return q.i===lp})?' · 이어서':''))),
+      h('div',{class:'pc'},Math.round(sn*100/l.length)+'%')));
+  });
+  w.append(g2);
+}
+
 function tabBar(){
   var t=cfg.tab||'blank';
   return h('div',{class:'tabs',style:'grid-template-columns:1fr 1fr 1fr'},
@@ -625,13 +716,7 @@ function home(){
     h('p',{class:'sub'},'조문 '+A.length+'개 · 빈칸 '+TOTALBL+'개 · 빈칸을 탭하면 정답이 나와요'),
     h('p',{class:'sub',id:'syncst',style:'margin-top:4px'}),h('div',{id:'syncbtn'}),tabBar());
   if(cfg.tab==='mb'){mbHome(w);mount(w);setStatus(sync.status);return}
-  if(cfg.tab==='ox'){
-    var oc=h('div',{class:'chips'});
-    [[0,'전체'],[2,'★★ 이상'],[3,'★★★만']].forEach(function(c){
-      oc.append(h('button',{class:'chip'+(cfg.star===c[0]?' on':''),onclick:function(){cfg.star=c[0];saveCfg();home()}},c[1]));
-    });
-    w.append(oc);oxHome(w);mount(w);setStatus(sync.status);return;
-  }
+  if(cfg.tab==='ox'){hrHome(w);mount(w);setStatus(sync.status);return}
   var chips=h('div',{class:'chips'});
   [[0,'전체'],[2,'★★ 이상'],[3,'★★★만']].forEach(function(c){
     chips.append(h('button',{class:'chip'+(cfg.star===c[0]?' on':''),onclick:function(){cfg.star=c[0];saveCfg();home()}},c[1]));
